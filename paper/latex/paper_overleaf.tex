@@ -1,0 +1,444 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{caption}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\lstset{
+  language=Python, basicstyle=\ttfamily\small, columns=fullflexible,
+  keywordstyle=\bfseries, commentstyle=\itshape\color{black!60},
+  frame=single, framerule=0.4pt, rulecolor=\color{black!30},
+  backgroundcolor=\color{black!3}, xleftmargin=4pt, xrightmargin=4pt
+}
+
+\newcommand{\Pwin}{P(\mathrm{win}\mid\pi)}
+\newcommand{\Phaz}{P(\mathrm{haz}\mid\pi)}
+
+
+\title{When Mistakes Cost: Posterior Plan Selection\\for Program World-Model Agents}
+\author{Kavya Shree\\Pandit Deendayal Energy University, Gujarat, India}
+\date{ARC Prize 2026, Paper Track}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Interactive agents with executable world models face a trade-off: identifying an environment fully
+can waste actions, while acting on an optimistic model risks costly mistakes. We study an
+uncertainty-aware decision rule that maintains a posterior over competing world-model programs and
+executes the plan with the highest posterior probability of success per action, replanning when a
+prediction fails. We show that this rule is the one-step minimiser of expected actions per win under a
+renewal-reward argument, which also explains when optimism suffices and yields a hazard-aware
+extension whose predicted gain appears as a trend we cannot yet confirm. In controlled grid games with hidden rules (648 to 2{,}592 hypotheses in the
+costly-mistake experiments), and with claims specified before held-out evaluation, the rule requires
+1.65 to 2.33 fewer actions than an optimistic single-program baseline when incorrect actions trigger
+costly resets, using approximately 20 times fewer model simulations in the largest tested setting.
+The advantage grows with mistake cost, from no significant advantage at zero cost to 7.32 fewer actions
+at the highest cost tested. When mistakes are free, optimistic planning is equal or slightly better.
+Scoring plans against 16 sampled hypotheses matched full posterior scoring with 49 to 190 times fewer
+simulations. These findings motivate a decision rule that existing program-based agents could adopt,
+rather than a new world-model architecture.
+\end{abstract}
+
+\section{Introduction}
+
+ARC-AGI-3 asks an agent to learn an unknown game from interaction and scores it on how few actions it
+needs. The leading 2026 agents build executable world models: Python programs that predict what each
+action does, checked against what the agent has seen
+\citep{wu2026kepler,skoutnev2026twin,lehmann2026tycho,rodionov2026executable}.
+
+Once an agent can write such programs, a different question decides efficiency: \emph{which program
+should it act on?} Two answers dominate. One is to identify the rules fully before committing, which
+spends actions on details the plan never uses. The other is to act on the most optimistic consistent
+program, as WorldCoder does \citep{tang2024worldcoder}, which is fast but walks into mistakes the
+agent could have foreseen.
+
+We propose a third answer and characterise when it wins. Our contributions are:
+\begin{enumerate}
+  \item \textbf{A decision rule with a derivation.} Choosing the plan that maximises posterior win
+  probability per action is the one-step minimiser of expected actions per win
+  (Proposition~\ref{prop:renewal}). The same argument shows when optimism is enough, and gives a
+  hazard-aware generalisation (Corollary~\ref{cor:hazard}).
+  \item \textbf{Pre-registered evidence of when it helps.} In grid games with hidden rules, the rule
+  beats an optimistic baseline only when mistakes are costly, and its advantage rises monotonically
+  with mistake cost, as predicted (Section~\ref{sec:results}).
+  \item \textbf{A cheap estimator.} Posterior scores computed on 16 sampled programs match full
+  scoring at 49 to 190 times lower compute, with a measured floor below which accuracy drops.
+  \item \textbf{Reported failures.} Two natural variants, scoring by win probability alone and
+  $\tau$-based information gathering, made performance worse; we report both.
+\end{enumerate}
+Our claim is deliberately narrow. ARC-AGI-3 games have game-over states and level resets, so the
+costly-mistake regime is the relevant one, but we have not yet evaluated the rule on ARC-AGI-3 itself.
+
+\section{Prior work}
+
+\paragraph{Program world models from interaction.} EMPA \citep{tsividis2021empa} performs Bayesian
+inference over game-engine programs and explores toward object types of unknown effect; we adopt its
+posterior view but select plans rather than exploration goals. WorldCoder \citep{tang2024worldcoder}
+has an LLM write one world-model program constrained to be consistent and optimistic about reward; it
+is our main baseline.
+
+\paragraph{ARC-AGI-3 agents (2026).} Kepler \citep{wu2026kepler} (self-reported 100 RHAE on public
+games), Twin \citep{skoutnev2026twin} (93.3\%, 2.6B tokens), Tycho \citep{lehmann2026tycho},
+Rodionov's executable world models \citep{rodionov2026executable} and
+\citet{han2026explore} all build or verify program world models. Tycho reports that repairing models
+to fit observations better did not improve play, which supports our premise that only plan-relevant
+uncertainty is worth resolving.
+
+\paragraph{ARC Prize methods.} SOAR \citep{pourcel2025soar}, test-time training
+\citep{akyurek2024ttt} and TRM \citep{jolicoeur2025trm} show the value of program search, adaptation
+and small, efficient models on static tasks
+\citep{chollet2019measure,chollet2024arcprize,chollet2025arcagi2,chollet2026arcprize}.
+
+Our contribution is not a world-model builder. It is a rule for acting on many of them, which any of
+these agents could adopt.
+
+\section{Theory: which program to act on}
+\label{sec:theory}
+
+The agent holds a set $H$ of world-model programs consistent with its history, with posterior
+weights $w(h)$. A plan $\pi$ is an action sequence; under program $g$ it either wins, ends without a
+win, or, in games with hazards, triggers a reset costing $c$ extra actions. Write
+\[
+  \Pwin = \sum_{g\in H} w(g)\,\mathbb{1}[\pi \text{ wins under } g], \qquad
+  \Phaz = \sum_{g\in H} w(g)\,\mathbb{1}[\pi \text{ hits a hazard under } g].
+\]
+
+\begin{proposition}[Actions per win]
+\label{prop:renewal}
+Suppose the agent repeatedly executes plan $\pi$, each attempt succeeding independently with
+probability $\Pwin$ and costing at most $|\pi|$ actions. Then the expected number of actions until the
+first win is at most $|\pi|/\Pwin$, with equality when failures are detected only at the end of an
+attempt. Among candidate plans, $\pi^{*} = \arg\max_\pi \Pwin/|\pi|$ minimises this quantity.
+\end{proposition}
+
+\begin{proof}
+Attempts form a renewal process. By Wald's identity, the expected total cost until the first success
+equals the expected cost per attempt times the expected number of attempts, $1/\Pwin$. The cost per
+attempt is at most $|\pi|$, with equality when no failure is detected early. Minimising
+$|\pi|/\Pwin$ is the same as maximising $\Pwin/|\pi|$.
+\end{proof}
+
+\begin{corollary}[Hazards]
+\label{cor:hazard}
+If a hazard adds $c$ actions, the expected cost per attempt is at most $|\pi| + c\,\Phaz$, so the
+bound becomes $(|\pi| + c\,\Phaz)/\Pwin$, minimised by
+\[
+  \pi^{*}_{c} = \arg\max_{\pi} \frac{\Pwin}{|\pi| + c\,\Phaz}.
+\]
+\end{corollary}
+
+\begin{remark}[When optimism is enough]
+An optimistic agent acts on the consistent program with the shortest winning plan, so it minimises
+$|\pi|$ and ignores $\Pwin$. That matches $\pi^{*}$ whenever candidate plans have similar win
+probabilities, and failures are cheap enough that learning from them costs little. This is the
+free-mistake regime, where we indeed find optimism equal or slightly better
+(Section~\ref{sec:results}).
+\end{remark}
+
+\begin{remark}[What the proposition does not say]
+After a failed attempt the agent learns and replans, so real attempts are not independent. The
+proposition is therefore a one-step (myopic) argument, not a proof of optimality for the full
+sequential problem. Its value is that it explains the rule we found empirically and predicts the
+hazard-aware variant, which we test in Section~\ref{sec:hazardaware}.
+\end{remark}
+
+\section{Approach}
+
+The agent keeps the programs consistent with its history, samples $N$ of them, proposes the shortest
+winning plan under each sampled program, scores each candidate by Proposition~\ref{prop:renewal}, and
+executes the best one. It replans whenever an observation contradicts the prediction of the program
+the plan came from.
+
+\begin{lstlisting}[caption={The decision rule. It matches \texttt{rate-sN} in \texttt{pilot2.py}.},captionpos=b]
+def choose_plan(H, s, N=16):
+    S = sample(H, N)                       # N programs from the posterior
+    plans = {shortest_win(h, s): h for h in S}
+    def score(plan):                       # P(win | plan) per action
+        wins = mean(simulate(g, s, plan).won for g in S)
+        return wins / len(plan)
+    best = max(plans, key=score)
+    return best, plans[best]               # plan and the program it came from
+
+def play(env, H):
+    s = env.reset()
+    while True:
+        plan, h_hat = choose_plan(H, s)
+        for a in plan:
+            predicted = h_hat.step(s, a)
+            observed = env.step(a)
+            H = [h for h in H if h.step(s, a) == observed]  # keep consistent programs
+            s = observed
+            if observed.won:
+                return
+            if observed != predicted:       # surprise: replan
+                break
+\end{lstlisting}
+
+\section{Experiments}
+\label{sec:results}
+
+\paragraph{Games.} Each game is an $8\times8$ grid with hidden rules: which key moves which way (24
+mappings), what each obstacle colour does (blocks or passes; in hazard games, also resets the agent at
+a cost of $c$ actions), and which target colour wins. The agent observes only its position and a win
+flag. Hypothesis spaces range from 288 to 2{,}592 programs.
+
+\paragraph{Baselines.} Single random consistent program; full identification first
+(maximum-entropy exploration); EMPA-style exploration of unknown object types; and WorldCoder-style
+optimism (the consistent program with the shortest winning plan). Each baseline is a simplified
+reimplementation of one mechanism, not the full published system.
+
+\paragraph{Protocol.} Variants were chosen on development seeds 101--103. All reported results use
+held-out seeds 1--3 with 300 games each. Claims for the hazard and mechanism experiments were written
+down before the held-out runs. Intervals are 95\% percentile bootstraps over games.
+
+\subsection{Costly versus free mistakes}
+
+\begin{table}[h]
+\centering
+\caption{Mean actions to win (held-out seeds). Every policy in these rows won 100\% of games.}
+\label{tab:main}
+\begin{tabular}{lccc}
+\toprule
+Setting & Ours (16 samples) & WorldCoder-style & Ours saves [95\% CI] \\
+\midrule
+Hazards, 648 hypotheses   & 13.96 & 15.61 & 1.65 [1.08, 2.23] \\
+Hazards, 2{,}592 hypotheses & 15.57 & 17.90 & 2.33 [1.62, 3.01] \\
+No hazards, 288           & 11.07 & 10.99 & $-0.07$ [$-0.40$, 0.25] \\
+No hazards, 768           & 12.43 & 11.98 & $-0.45$ [$-0.90$, $-0.02$] \\
+No hazards, 1{,}920       & 13.54 & 13.01 & $-0.53$ [$-1.00$, $-0.03$] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+With hazards, our rule used 14{,}151 median simulations per game at 2{,}592 hypotheses, against
+282{,}771 for the optimistic baseline (Table~\ref{tab:main}, Figure~\ref{fig:main}).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/fig2_hazard_vs_optimism.png}
+\caption{Actions saved against the WorldCoder-style baseline. Above zero means our rule needs fewer
+actions.}
+\label{fig:main}
+\end{figure}
+
+\subsection{Mechanism: the advantage scales with mistake cost}
+
+Raising the hazard cost from 0 to 5, 10, 20 and 40 actions raised our saving from $-0.24$ (CI $-0.57$
+to $0.11$) to $+0.71$, $+1.65$, $+3.54$ and $+7.32$ (Figure~\ref{fig:dose}). We predicted a monotone
+rise in writing before running it. Scoring by $\Pwin$ alone also beats optimism from cost 10 upward,
+and the per-action term adds 0.68 to 1.48 actions at every cost.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/fig3_dose_response.png}
+\caption{The advantage over optimism grows with the cost of a mistake (648 hypotheses).}
+\label{fig:dose}
+\end{figure}
+
+\subsection{Compute: sampling the posterior}
+
+With 16 sampled programs the rule matched full posterior scoring at 648 and 2{,}592 hypotheses
+(paired differences $+0.15$ actions, CIs spanning zero), using 49 and 190 times fewer simulations.
+Eight samples lost 0.96 actions at 2{,}592 hypotheses (CI 0.31 to 1.62), so the minimum effective
+sample size grows with the hypothesis space. Full scoring also beats optimism, so the advantage is not
+a sampling artefact.
+
+\subsection{Ablations}
+
+\begin{table}[h]
+\centering
+\small
+\caption{Hazard games, cost 10, held-out seeds ($3\times300$ games). Mean actions to win [95\% CI] and
+median simulations per game. All rows won 100\% of games except EMPA-style (82.4\% and 77.3\%).}
+\label{tab:ablation}
+\begin{tabular}{lcrcr}
+\toprule
+Method & Actions, 648 & Sims, 648 & Actions, 2{,}592 & Sims, 2{,}592 \\
+\midrule
+\textbf{Final rule, 16 samples} & \textbf{13.96} [13.40, 14.52] & 8{,}932 & \textbf{15.57} [14.95, 16.21] & 14{,}151 \\
+\quad w/ full posterior scoring & 14.10 [13.52, 14.72] & 436{,}870 & 15.71 [15.14, 16.35] & 2{,}691{,}429 \\
+\quad w/ 32 samples & 13.46 [12.91, 14.06] & 18{,}411 & 15.81 [15.17, 16.46] & 28{,}086 \\
+\quad w/ 8 samples & 14.11 [13.52, 14.75] & 4{,}684 & 16.67 [16.00, 17.35] & 8{,}441 \\
+\quad w/o per-action term & 14.84 [14.21, 15.47] & 8{,}513 & not run & -- \\
+\quad w/ $\tau=0.5$ stopping & 16.73 [16.07, 17.46] & 11{,}587 & 20.33 [19.47, 21.18] & 17{,}808 \\
+\quad w/ $\tau=0.8$ stopping & 18.03 [17.30, 18.72] & 11{,}640 & 21.34 [20.49, 22.26] & 17{,}852 \\
+WorldCoder-style optimism & 15.61 [14.93, 16.32] & 69{,}935 & 17.90 [17.12, 18.70] & 282{,}771 \\
+Single random program & 18.14 [17.29, 18.95] & 1{,}437 & 21.33 [20.48, 22.25] & 4{,}632 \\
+Full identification first & 22.43 [21.54, 23.34] & 5{,}890 & 27.91 [26.91, 28.88] & 20{,}428 \\
+EMPA-style & 69.66 [62.67, 76.94] & 4{,}590 & 87.40 [79.40, 95.05] & 17{,}906 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Testing the hazard-aware corollary}
+\label{sec:hazardaware}
+
+Corollary~\ref{cor:hazard} predicts that adding the hazard term to the score should help more as
+$c$ grows. We fixed this prediction before the held-out run: no loss at any cost, a strict gain at
+$c=20$ and $c=40$. Table~\ref{tab:hazardaware} gives the result.
+
+\begin{table}[h]
+\centering
+\caption{Hazard-aware rule (Corollary~\ref{cor:hazard}) against the final rule, 16 samples, held-out
+seeds. Positive values mean the hazard-aware rule needs fewer actions. Both won 100\% of games.}
+\label{tab:hazardaware}
+\begin{tabular}{lccc}
+\toprule
+Setting & Final rule & Hazard-aware & Saving [95\% CI] \\
+\midrule
+648 hyp., $c=0$  & 11.78 & 11.79 & $-0.01$ [$-0.10$, 0.08] \\
+648 hyp., $c=5$  & 12.87 & 12.77 & $+0.10$ [$-0.12$, 0.33] \\
+648 hyp., $c=10$ & 13.96 & 13.70 & $+0.26$ [$-0.07$, 0.58] \\
+648 hyp., $c=20$ & 16.13 & 15.65 & $+0.49$ [$-0.14$, 1.11] \\
+648 hyp., $c=40$ & 20.49 & 19.35 & $+1.14$ [$-0.15$, 2.44] \\
+2{,}592 hyp., $c=10$ & 15.57 & 15.73 & $-0.16$ [$-0.59$, 0.26] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The prediction is \emph{not confirmed}. The saving rises with $c$ in the direction the corollary
+predicts, but no single setting is significant, and at 2{,}592 hypotheses there is no gain. We read
+this as a consistent trend that our sample cannot yet resolve, and keep the simpler rule of
+Proposition~\ref{prop:renewal} as our method. At $c=0$ the two rules differ only because the
+hazard-aware estimator stops simulating a plan at its first hazard.
+
+\subsection{What did not work}
+
+Scoring plans by $\Pwin$ alone, without the per-action term, lost to optimism on development seeds.
+Adding $\tau$-based stopping with explicit information-gathering actions needed 2.8 to 5.8 more
+actions. It chose experiments by information alone, ignoring action cost; in hazard games the most
+informative step is often onto an unknown, possibly dangerous tile, though we have not tested this
+explanation.
+
+\section{Limitations}
+
+The evidence comes from controlled grid games, not ARC-AGI-3. The baselines capture one mechanism of
+EMPA and WorldCoder each, not the full systems; our EMPA-style policy walks into hazards, which EMPA
+would avoid. Simulations here are cheap Python steps, whereas real agents spend compute on LLM calls,
+which we did not measure. Prior-work comparisons rely on abstracts: we have not confirmed from full
+texts that no 2026 agent already selects plans by posterior agreement. Proposition~\ref{prop:renewal}
+is a myopic argument and does not prove optimality for the sequential problem.
+
+\section{Reproducibility}
+
+All experiments ran on 4 CPU cores with no GPU, using Python 3.13.18 and numpy 2.5.3. Code, raw
+per-game results and every reported number are at \url{https://github.com/kavya5cloud/arc}. The
+script \texttt{reproduce.sh} reruns every experiment, checks that each raw result file is
+byte-identical, and checks every reported number against \texttt{numbers.json} (keys \texttt{pilot1} to \texttt{pilot6}).
+
+% Bibliography included inline (generated from refs.bib), so this file compiles on its own.
+\begin{thebibliography}{14}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Aky{\"u}rek et~al.(2024)Aky{\"u}rek, Damani, Qiu, Guo, Kim, and
+  Andreas]{akyurek2024ttt}
+Ekin Aky{\"u}rek, Mehul Damani, Linlu Qiu, Han Guo, Yoon Kim, and Jacob
+  Andreas.
+\newblock The surprising effectiveness of test-time training for abstract
+  reasoning.
+\newblock \emph{arXiv preprint arXiv:2411.07279}, 2024.
+
+\bibitem[Chollet(2019)]{chollet2019measure}
+Fran{\c{c}}ois Chollet.
+\newblock On the measure of intelligence.
+\newblock \emph{arXiv preprint arXiv:1911.01547}, 2019.
+
+\bibitem[Chollet et~al.(2024)Chollet, Knoop, Kamradt, and
+  Landers]{chollet2024arcprize}
+Fran{\c{c}}ois Chollet, Mike Knoop, Gregory Kamradt, and Bryan Landers.
+\newblock {ARC} prize 2024: Technical report.
+\newblock \emph{arXiv preprint arXiv:2412.04604}, 2024.
+
+\bibitem[Chollet et~al.(2025)Chollet, Knoop, Kamradt, Landers, and
+  Pinkard]{chollet2025arcagi2}
+Fran{\c{c}}ois Chollet, Mike Knoop, Gregory Kamradt, Bryan Landers, and Henry
+  Pinkard.
+\newblock {ARC-AGI-2}: A new challenge for frontier {AI} reasoning systems.
+\newblock \emph{arXiv preprint arXiv:2505.11831}, 2025.
+
+\bibitem[Chollet et~al.(2026)Chollet, Knoop, Kamradt, and
+  Landers]{chollet2026arcprize}
+Fran{\c{c}}ois Chollet, Mike Knoop, Gregory Kamradt, and Bryan Landers.
+\newblock {ARC} prize 2025: Technical report.
+\newblock \emph{arXiv preprint arXiv:2601.10904}, 2026.
+
+\bibitem[Han(2026)]{han2026explore}
+Liew~Keong Han.
+\newblock Explore before you solve: The speed--depth trade-off in epistemic
+  agents for {ARC-AGI-3}.
+\newblock \emph{arXiv preprint arXiv:2605.25931}, 2026.
+
+\bibitem[Jolicoeur-Martineau(2025)]{jolicoeur2025trm}
+Alexia Jolicoeur-Martineau.
+\newblock Less is more: Recursive reasoning with tiny networks.
+\newblock \emph{arXiv preprint arXiv:2510.04871}, 2025.
+
+\bibitem[Lehmann et~al.(2026)Lehmann, Aioanei, and Vahdati]{lehmann2026tycho}
+Jens Lehmann, Andrei Aioanei, and Sahar Vahdati.
+\newblock Tycho: Active abstraction with programmatic world models for
+  {ARC-AGI-3}.
+\newblock \emph{arXiv preprint arXiv:2607.28287}, 2026.
+
+\bibitem[Pourcel et~al.(2025)Pourcel, Colas, and Oudeyer]{pourcel2025soar}
+Julien Pourcel, C{\'e}dric Colas, and Pierre-Yves Oudeyer.
+\newblock Self-improving language models for evolutionary program synthesis: A
+  case study on {ARC-AGI}.
+\newblock In \emph{Proceedings of the 42nd International Conference on Machine
+  Learning (ICML)}, 2025.
+\newblock arXiv:2507.14172.
+
+\bibitem[Rodionov(2026)]{rodionov2026executable}
+Sergey Rodionov.
+\newblock Executable world models for {ARC-AGI-3} in the era of coding agents.
+\newblock \emph{arXiv preprint arXiv:2605.05138}, 2026.
+
+\bibitem[Skoutnev et~al.(2026)Skoutnev, Acharya, Longhitano, Udell, Ellis, and
+  Drori]{skoutnev2026twin}
+Alexy Skoutnev, Kirill Acharya, Gaston Longhitano, Madeleine Udell, Kevin
+  Ellis, and Iddo Drori.
+\newblock Twin: Playing an unknown game with a test-time digital twin.
+\newblock \emph{arXiv preprint arXiv:2608.14490}, 2026.
+
+\bibitem[Tang et~al.(2024)Tang, Key, and Ellis]{tang2024worldcoder}
+Hao Tang, Darren Key, and Kevin Ellis.
+\newblock {WorldCoder}, a model-based {LLM} agent: Building world models by
+  writing code and interacting with the environment.
+\newblock In \emph{Advances in Neural Information Processing Systems
+  (NeurIPS)}, 2024.
+\newblock arXiv:2402.12275.
+
+\bibitem[Tsividis et~al.(2021)Tsividis, Loula, Burga, Foss, Campero, Pouncy,
+  Gershman, and Tenenbaum]{tsividis2021empa}
+Pedro~A. Tsividis, Jo{\~a}o Loula, Jake Burga, Nathan Foss, Andres Campero,
+  Thomas Pouncy, Samuel~J. Gershman, and Joshua~B. Tenenbaum.
+\newblock Human-level reinforcement learning through theory-based modeling,
+  exploration, and planning.
+\newblock \emph{arXiv preprint arXiv:2107.12544}, 2021.
+
+\bibitem[Wu(2026)]{wu2026kepler}
+Wensen Wu.
+\newblock Kepler: Auditable world models for {ARC-AGI-3}.
+\newblock \emph{arXiv preprint arXiv:2610.00834}, 2026.
+
+\end{thebibliography}
+
+
+\end{document}

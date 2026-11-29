@@ -74,6 +74,17 @@ def main():
         pairs += [(p, "worldcoder") for p in ("rate-full", "rate-s8", "rate-s16", "rate-s32", "tau50-s16", "tau80-s16")]
         pairs += [(p, "rate-s16") for p in ("tau50-s16", "tau80-s16")]
         numbers[f"pilot5_checks_H{size}"] = summarise(m, rng, pairs)
+    for cost in (0, 5, 10, 20, 40):
+        m, _ = load(f"res4/c{cost}_s*.json")
+        m = {k: v for k, v in m.items() if k == "rate-s16"}
+        m6, _ = load(f"res6/c{cost}_s*.json")
+        m.update(m6)
+        numbers[f"pilot6_riskaware_cost{cost}_H648"] = summarise(m, rng, [("risk-s16", "rate-s16")])
+    m3, _ = load("res3/z2592_s*.json")
+    m = {k: v for k, v in m3.items() if k == "rate-s16"}
+    m6, _ = load("res6/z2592_s*.json")
+    m.update(m6)
+    numbers["pilot6_riskaware_cost10_H2592"] = summarise(m, rng, [("risk-s16", "rate-s16")])
     path = os.path.join(HERE, "numbers.json")
     if "--check" in sys.argv:
         ref = json.load(open(path))

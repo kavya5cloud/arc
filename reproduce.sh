@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 OUT=fresh
-rm -rf "$OUT" && mkdir -p "$OUT/res2" "$OUT/res3" "$OUT/res4" "$OUT/res5"
+rm -rf "$OUT" && mkdir -p "$OUT/res2" "$OUT/res3" "$OUT/res4" "$OUT/res5" "$OUT/res6"
 
 for s in 1 2 3; do
   python3 pilot.py $s 300 > "$OUT/res_$s.json" &
@@ -26,6 +26,11 @@ for s in 1 2 3; do
   python3 pilot2.py $s 300 3 4 rate-full,rate-s8,rate-s32 hazard > "$OUT/res5/sub_z2592_s$s.json" &
   python3 pilot2.py $s 300 2 3 tau50-s16,tau80-s16 hazard > "$OUT/res5/tau_z648_s$s.json" &
   python3 pilot2.py $s 300 3 4 tau50-s16,tau80-s16 hazard > "$OUT/res5/tau_z2592_s$s.json" &
+  wait
+  for c in 0 5 10 20 40; do
+    HAZARD_COST=$c python3 pilot2.py $s 300 2 3 risk-s16 hazard > "$OUT/res6/c${c}_s$s.json" &
+  done
+  python3 pilot2.py $s 300 3 4 risk-s16 hazard > "$OUT/res6/z2592_s$s.json" &
   wait
 done
 
