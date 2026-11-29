@@ -97,7 +97,7 @@ def entropy_at(H, grid, pos, act):
     return float(-(p * np.log2(p)).sum())
 
 
-def robust_plan(grid, pos, H, rng, sample, rate=False):
+def robust_plan(grid, pos, H, rng, sample, rate=False, risk=False):
     S = H if sample is None or len(H) <= sample else [H[i] for i in rng.choice(len(H), sample, replace=False)]
     plans = {}
     for h in S:
@@ -106,15 +106,22 @@ def robust_plan(grid, pos, H, rng, sample, rate=False):
             plans.setdefault(tuple(pl), h)
     best, best_score = None, None
     for pl, h in plans.items():
-        wins = 0
+        wins = haz = 0
         for g in S:
             p, w = pos, False
             for a in pl:
+                if risk and is_hazard(grid, p, a, g):
+                    haz += 1
+                    break
                 p, w = step(grid, p, a, g)
                 if w:
                     break
             wins += w
-        score = (wins / len(S) / len(pl), 0) if rate else (wins / len(S), -len(pl))
+        if risk:
+            # renewal-reward: expected cost per attempt / P(win), minimised
+            score = (wins / len(S) / (len(pl) + HAZARD_COST * haz / len(S)), 0)
+        else:
+            score = (wins / len(S) / len(pl), 0) if rate else (wins / len(S), -len(pl))
         if best_score is None or score > best_score:
             best, best_score = (list(pl), h), score
     return best
@@ -205,7 +212,8 @@ def run(policy, grid, start, true, H0, rng):
                 else:
                     sample = None if policy.endswith("-full") else int(policy.split("-s")[1])
                     best = robust_plan(grid, pos, H, rng, sample,
-                                       rate=policy.startswith("rate") or policy.startswith("tau"))
+                                       rate=policy.startswith("rate") or policy.startswith("tau"),
+                                       risk=policy.startswith("risk"))
                     queue, chosen = best if best else ([int(rng.integers(4))], H[0])
             a = queue[0]
             experiment = False

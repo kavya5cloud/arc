@@ -1640,5 +1640,197 @@
    ],
    "a_better_pct": 18.3
   }
+ },
+ "pilot6_riskaware_cost0_H648": {
+  "rate-s16": {
+   "mean": 11.78,
+   "ci": [
+    11.38,
+    12.16
+   ],
+   "win_pct": 100.0,
+   "median_sims": 8932,
+   "seeds": 3,
+   "games": 300
+  },
+  "risk-s16": {
+   "mean": 11.79,
+   "ci": [
+    11.38,
+    12.21
+   ],
+   "win_pct": 100.0,
+   "median_sims": 8428,
+   "seeds": 3,
+   "games": 300
+  },
+  "risk-s16_saves_vs_rate-s16": {
+   "mean": -0.01,
+   "ci": [
+    -0.1,
+    0.08
+   ],
+   "a_better_pct": 7.0
+  }
+ },
+ "pilot6_riskaware_cost5_H648": {
+  "rate-s16": {
+   "mean": 12.87,
+   "ci": [
+    12.39,
+    13.32
+   ],
+   "win_pct": 100.0,
+   "median_sims": 8932,
+   "seeds": 3,
+   "games": 300
+  },
+  "risk-s16": {
+   "mean": 12.77,
+   "ci": [
+    12.3,
+    13.24
+   ],
+   "win_pct": 100.0,
+   "median_sims": 8394,
+   "seeds": 3,
+   "games": 300
+  },
+  "risk-s16_saves_vs_rate-s16": {
+   "mean": 0.1,
+   "ci": [
+    -0.12,
+    0.33
+   ],
+   "a_better_pct": 30.7
+  }
+ },
+ "pilot6_riskaware_cost10_H648": {
+  "rate-s16": {
+   "mean": 13.96,
+   "ci": [
+    13.39,
+    14.54
+   ],
+   "win_pct": 100.0,
+   "median_sims": 8932,
+   "seeds": 3,
+   "games": 300
+  },
+  "risk-s16": {
+   "mean": 13.7,
+   "ci": [
+    13.15,
+    14.25
+   ],
+   "win_pct": 100.0,
+   "median_sims": 8432,
+   "seeds": 3,
+   "games": 300
+  },
+  "risk-s16_saves_vs_rate-s16": {
+   "mean": 0.26,
+   "ci": [
+    -0.07,
+    0.58
+   ],
+   "a_better_pct": 39.3
+  }
+ },
+ "pilot6_riskaware_cost20_H648": {
+  "rate-s16": {
+   "mean": 16.13,
+   "ci": [
+    15.31,
+    17.02
+   ],
+   "win_pct": 100.0,
+   "median_sims": 8932,
+   "seeds": 3,
+   "games": 300
+  },
+  "risk-s16": {
+   "mean": 15.65,
+   "ci": [
+    14.78,
+    16.49
+   ],
+   "win_pct": 100.0,
+   "median_sims": 8432,
+   "seeds": 3,
+   "games": 300
+  },
+  "risk-s16_saves_vs_rate-s16": {
+   "mean": 0.49,
+   "ci": [
+    -0.14,
+    1.11
+   ],
+   "a_better_pct": 46.7
+  }
+ },
+ "pilot6_riskaware_cost40_H648": {
+  "rate-s16": {
+   "mean": 20.49,
+   "ci": [
+    18.97,
+    22.03
+   ],
+   "win_pct": 100.0,
+   "median_sims": 8932,
+   "seeds": 3,
+   "games": 300
+  },
+  "risk-s16": {
+   "mean": 19.35,
+   "ci": [
+    17.89,
+    20.81
+   ],
+   "win_pct": 100.0,
+   "median_sims": 8404,
+   "seeds": 3,
+   "games": 300
+  },
+  "risk-s16_saves_vs_rate-s16": {
+   "mean": 1.14,
+   "ci": [
+    -0.15,
+    2.44
+   ],
+   "a_better_pct": 49.7
+  }
+ },
+ "pilot6_riskaware_cost10_H2592": {
+  "rate-s16": {
+   "mean": 15.57,
+   "ci": [
+    14.94,
+    16.19
+   ],
+   "win_pct": 100.0,
+   "median_sims": 14151,
+   "seeds": 3,
+   "games": 300
+  },
+  "risk-s16": {
+   "mean": 15.73,
+   "ci": [
+    15.12,
+    16.36
+   ],
+   "win_pct": 100.0,
+   "median_sims": 13371,
+   "seeds": 3,
+   "games": 300
+  },
+  "risk-s16_saves_vs_rate-s16": {
+   "mean": -0.16,
+   "ci": [
+    -0.59,
+    0.26
+   ],
+   "a_better_pct": 38.0
+  }
  }
 }
