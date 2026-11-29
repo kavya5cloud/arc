@@ -1,5 +1,5 @@
 TITLE
-When Mistakes Cost: Posterior Plan Selection for Program World-Model Agents
+Actions per Win: When Agents Should Doubt Their World Models
 
 SUBTITLE
 Keep rival world models and act on the plan most likely to win per action: it beats optimism when wrong moves are costly, at a fraction of the compute.

@@ -1,4 +1,4 @@
-# When Mistakes Cost: Posterior Plan Selection for Program World-Model Agents
+# Actions per Win: When Agents Should Doubt Their World Models
 
 Kavya Shree, Pandit Deendayal Energy University. ARC Prize 2026, Paper Track.
 
